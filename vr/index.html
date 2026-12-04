@@ -44,7 +44,7 @@ body.practice #ui{display:none}
 body.practice:not(.xr) #exitPractice{display:block}
 @media (max-width:900px){.nav-content{grid-template-columns:1fr}.nav-hero{min-height:220px}}
 @media (max-width:640px){#ui{width:min(94vw,560px);padding:14px}.grid2{grid-template-columns:1fr}.nav-hero{min-height:150px;border-radius:18px}}
-</style><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script></head><body><main id="ui"><section class="nav-shell"><div class="nav-hero" aria-label="STILL Breathwork VR hero artwork"></div><section class="nav-content"><div class="control-card"><div class="section">01 / Guided practice</div><p id="warning">Sit in a safe, clear space. Breathe gently; never force a breath or hold. Stop if dizzy, uncomfortable, or short of breath.</p><div class="grid2"><div><label for="exercise">Practice</label><select id="exercise"></select></div><div><label for="duration">Session length</label><select id="duration"><option value="60">1 minute</option><option value="180" selected>3 minutes</option><option value="300">5 minutes</option></select></div></div><p id="description"></p><div class="actions"><button id="start">Start practice</button><button id="stop">Stop</button><button id="sound">Audio: on</button></div><p id="status" aria-live="polite">Ready</p></div><aside class="info-card"><div class="section">02 / Notes</div><p>The navigation box now uses your exact STILL hero image so the app UI matches the visual identity more directly.</p><p>Gentle ambient audio and spoken guidance accompany every breathing phase. Use Audio to mute both.</p><details><summary>Advanced: Wim Hof method</summary><p>Intensive cyclic breathing and retention can cause fainting. This app does not guide it in VR. Remove the headset before practicing; consult the official safety guidance. Never practice in or near water, while driving, or while standing.</p><a href="https://www.wimhofmethod.com/breathing-exercises" target="_blank" rel="noopener">Official instruction and safety</a></details><p><a href="https://www.mrjamesnestor.com/breath-book" target="_blank" rel="noopener">Explore the book</a></p><p id="error" role="alert"></p></aside></section></section></main><div id="vr"></div><button id="exitPractice">End session</button><script type="module">
+</style><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script></head><body><main id="ui"><section class="nav-shell"><div class="nav-hero" aria-label="STILL Breathwork VR hero artwork"></div><section class="nav-content"><div class="control-card"><div class="section">01 / Guided practice</div><p id="warning">Sit in a safe, clear space. Breathe gently; never force a breath or hold. Stop if dizzy, uncomfortable, or short of breath.</p><div class="grid2"><div><label for="exercise">Practice</label><select id="exercise"></select></div><div><label for="duration">Session length</label><select id="duration"><option value="60">1 minute</option><option value="180" selected>3 minutes</option><option value="300">5 minutes</option></select></div></div><p id="description"></p><div class="actions"><button id="start">Start practice</button><button id="stop">Stop</button><button id="sound">Audio: on</button></div><div class="grid2" style="align-items:end"><div><label for="guideVoice">Guide voice</label><select id="guideVoice"><option value="">Automatic · natural voice</option></select></div><div><button id="previewVoice" type="button">Preview voice</button></div></div><p id="voiceNote" style="font-size:12px;color:#64705c;margin:0 0 12px"></p><p id="status" aria-live="polite">Ready</p></div><aside class="info-card"><div class="section">02 / Notes</div><p>The navigation box now uses your exact STILL hero image so the app UI matches the visual identity more directly.</p><p>Gentle ambient audio and spoken guidance accompany every breathing phase. Use Audio to mute both.</p><details><summary>Advanced: Wim Hof method</summary><p>Intensive cyclic breathing and retention can cause fainting. This app does not guide it in VR. Remove the headset before practicing; consult the official safety guidance. Never practice in or near water, while driving, or while standing.</p><a href="https://www.wimhofmethod.com/breathing-exercises" target="_blank" rel="noopener">Official instruction and safety</a></details><p><a href="https://www.mrjamesnestor.com/breath-book" target="_blank" rel="noopener">Explore the book</a></p><p id="error" role="alert"></p></aside></section></section></main><div id="vr"></div><button id="exitPractice">End session</button><script type="module">
 import * as T from 'three';
 import {VRButton} from 'three/addons/webxr/VRButton.js';
 
@@ -451,7 +451,7 @@ function stop(done = false) {
   paint(startButton, [{text:'Start', size:170}]);
   $('status').textContent = done ? 'Complete. Breathe normally.' : 'Stopped. Breathe normally.';
   refresh();
-  if(done && sound) speak('Session complete. Return to your natural breathing.');
+  if(done && sound) speak('Well done. Let your breathing return to its natural rhythm.');
 }
 
 // Gentle procedural ambient sound, local browser voice guidance, no external audio files.
@@ -465,22 +465,49 @@ function unlockAudio(){
   }catch(e){console.warn('Audio unavailable',e);}
 }
 function cancelVoice(){if('speechSynthesis' in window){window.speechSynthesis.cancel();}voiceRef=null;}
+// Prefer enhanced or neural English voices; let the listener audition alternatives.
+let chosenVoice='';
+try{chosenVoice=localStorage.getItem('still.guideVoice')||'';}catch{}
+function voiceScore(v){
+  const n=v.name.toLowerCase();
+  let score=v.lang.toLowerCase()==='en-us'?12:5;
+  if(/neural|natural|premium|enhanced|expressive|high quality/.test(n))score+=100;
+  if(/google us english|google uk english female|aria|jenny|ava|emma|serena|samantha|karen|moira|tessa|susan|siri/.test(n))score+=40;
+  if(/espeak|compact|robot|festival|standard|microsoft david/.test(n))score-=65;
+  return score;
+}
+function englishVoices(){
+  if(!('speechSynthesis' in window))return [];
+  return window.speechSynthesis.getVoices().filter(v=>/^en(?:[-_]|$)/i.test(v.lang)).sort((a,b)=>voiceScore(b)-voiceScore(a));
+}
+function refreshVoiceMenu(){
+  const sel=$('guideVoice'),voices=englishVoices();
+  sel.replaceChildren(new Option('Automatic · best available',''));
+  voices.forEach(v=>sel.add(new Option(v.name+' · '+v.lang,v.voiceURI)));
+  sel.value=voices.some(v=>v.voiceURI===chosenVoice)?chosenVoice:'';
+  $('voiceNote').textContent=voices.length>1?'Choose and preview the voice that feels most calming.':voices.length===1?'This device currently offers one English voice.':'Voice choices depend on your browser; ambient audio still works.';
+}
 function speak(message){
   if(!sound||!('speechSynthesis' in window)||!window.SpeechSynthesisUtterance)return;
   try{
     const synth=window.speechSynthesis;
-    synth.cancel();
+    if(synth.speaking||synth.pending)synth.cancel();
     const u=new SpeechSynthesisUtterance(message);
-    u.lang='en-US';u.rate=.82;u.pitch=.95;u.volume=.85;
-    const voices=synth.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
-    const preferred=voices.find(v=>v.localService&&/samantha|zira|aria|jenny|female/i.test(v.name))||voices.find(v=>v.localService&&v.lang==='en-US')||voices.find(v=>v.localService)||voices[0];
-    if(preferred)u.voice=preferred;
+    const voices=englishVoices();
+    const preferred=voices.find(v=>v.voiceURI===chosenVoice)||voices[0];
+    if(preferred){u.voice=preferred;u.lang=preferred.lang;}else u.lang='en-US';
+    // Slightly slower than conversation, without artificial pitch distortion.
+    u.rate=.88;u.pitch=1;u.volume=.65;
     voiceRef=u;
     u.onend=()=>{if(voiceRef===u)voiceRef=null;};
     u.onerror=()=>{if(voiceRef===u)voiceRef=null;};
     synth.speak(u);
   }catch(e){console.warn('Voice guidance unavailable',e);}
 }
+$('guideVoice').onchange=()=>{chosenVoice=$('guideVoice').value;try{localStorage.setItem('still.guideVoice',chosenVoice);}catch{}};
+$('previewVoice').onclick=()=>{if(!sound)toggleSound();speak('Let your shoulders soften. Breathe in gently. And slowly, breathe out.');};
+refreshVoiceMenu();
+if('speechSynthesis' in window)window.speechSynthesis.addEventListener('voiceschanged',refreshVoiceMenu);
 function startAmbient(){
   unlockAudio();
   if(!audio||ambient)return;
@@ -526,11 +553,11 @@ function guidePhase(label,seconds,index){
     f.linearRampToValueAtTime(inhale?1100:exhale?320:450,t+seconds*.9);
   }
   if(mode===0){speak('Breathe naturally.');return;}
-  speak(inhale?'Inhale through your nose.':exhale?'Exhale gently.':index===1?'Hold, if comfortable.':'Rest, if comfortable.');
+  speak(inhale?'Gently breathe in.':exhale?'Slowly breathe out.':index===1?'Pause, if comfortable.':'Rest, if comfortable.');
   if(audio&&audio.state==='running'){
     const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
     o.type='sine';o.frequency.value=inhale?523.25:exhale?349.23:440;
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.035,t+.08);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.018,t+.12);
     g.gain.exponentialRampToValueAtTime(.0001,t+.65);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.7);
   }
 }
