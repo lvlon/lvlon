@@ -1,0 +1,40 @@
+name: Generate STILL meditation audio
+on:
+  push:
+    paths:
+      - '.github/workflows/still-voice.yml'
+permissions:
+  contents: write
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng ffmpeg
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install 'kokoro==0.9.4' soundfile
+      - run: |
+          mkdir -p vr/audio
+          python - <<'PY'
+          from kokoro import KPipeline
+          import soundfile as sf
+          import numpy as np
+          import subprocess
+          p=KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M')
+          clips={'inhale':'Gently breathe in.','exhale':'Slowly breathe out.','hold':'Pause, if comfortable.','rest':'Rest, if comfortable.','natural':'Breathe naturally.','complete':'Well done. Let your breathing return to its natural rhythm.','preview':'Let your shoulders soften. Breathe in gently. And slowly, breathe out.'}
+          for key, value in clips.items():
+              chunks=[audio for _,_,audio in p(value,voice='af_heart',speed=.9)]
+              sf.write('/tmp/still.wav',np.concatenate(chunks),24000)
+              subprocess.run(['ffmpeg','-y','-loglevel','error','-i','/tmp/still.wav','-af','afade=t=in:d=0.04,alimiter=limit=0.9','-b:a','96k','vr/audio/'+key+'.mp3'],check=True)
+          PY
+      - run: |
+          git config user.name "still-audio-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vr/audio
+          git diff --cached --quiet || git commit -m "Add prerecorded STILL neural voice clips"
+          git push
