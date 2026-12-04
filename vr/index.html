@@ -464,50 +464,12 @@ function unlockAudio(){
     if(audio.state!=='running') audio.resume().catch(()=>{});
   }catch(e){console.warn('Audio unavailable',e);}
 }
-function cancelVoice(){if('speechSynthesis' in window){window.speechSynthesis.cancel();}voiceRef=null;}
-// Prefer enhanced or neural English voices; let the listener audition alternatives.
-let chosenVoice='';
-try{chosenVoice=localStorage.getItem('still.guideVoice')||'';}catch{}
-function voiceScore(v){
-  const n=v.name.toLowerCase();
-  let score=v.lang.toLowerCase()==='en-us'?12:5;
-  if(/neural|natural|premium|enhanced|expressive|high quality/.test(n))score+=100;
-  if(/google us english|google uk english female|aria|jenny|ava|emma|serena|samantha|karen|moira|tessa|susan|siri/.test(n))score+=40;
-  if(/espeak|compact|robot|festival|standard|microsoft david/.test(n))score-=65;
-  return score;
-}
-function englishVoices(){
-  if(!('speechSynthesis' in window))return [];
-  return window.speechSynthesis.getVoices().filter(v=>/^en(?:[-_]|$)/i.test(v.lang)).sort((a,b)=>voiceScore(b)-voiceScore(a));
-}
-function refreshVoiceMenu(){
-  const sel=$('guideVoice'),voices=englishVoices();
-  sel.replaceChildren(new Option('Automatic · best available',''));
-  voices.forEach(v=>sel.add(new Option(v.name+' · '+v.lang,v.voiceURI)));
-  sel.value=voices.some(v=>v.voiceURI===chosenVoice)?chosenVoice:'';
-  $('voiceNote').textContent=voices.length>1?'Choose and preview the voice that feels most calming.':voices.length===1?'This device currently offers one English voice.':'Voice choices depend on your browser; ambient audio still works.';
-}
-function speak(message){
-  if(!sound||!('speechSynthesis' in window)||!window.SpeechSynthesisUtterance)return;
-  try{
-    const synth=window.speechSynthesis;
-    if(synth.speaking||synth.pending)synth.cancel();
-    const u=new SpeechSynthesisUtterance(message);
-    const voices=englishVoices();
-    const preferred=voices.find(v=>v.voiceURI===chosenVoice)||voices[0];
-    if(preferred){u.voice=preferred;u.lang=preferred.lang;}else u.lang='en-US';
-    // Slightly slower than conversation, without artificial pitch distortion.
-    u.rate=.88;u.pitch=1;u.volume=.65;
-    voiceRef=u;
-    u.onend=()=>{if(voiceRef===u)voiceRef=null;};
-    u.onerror=()=>{if(voiceRef===u)voiceRef=null;};
-    synth.speak(u);
-  }catch(e){console.warn('Voice guidance unavailable',e);}
-}
-$('guideVoice').onchange=()=>{chosenVoice=$('guideVoice').value;try{localStorage.setItem('still.guideVoice',chosenVoice);}catch{}};
+const guideAudio=Object.fromEntries(['inhale','exhale','hold','rest','natural','complete','preview'].map(key=>{const a=new Audio('/vr/audio/'+key+'.mp3');a.preload='auto';a.volume=.82;return [key,a];}));
+function cancelVoice(){Object.values(guideAudio).forEach(a=>{a.pause();try{a.currentTime=0;}catch{}});voiceRef=null;}
+function speak(message){if(!sound)return;const key=message.startsWith('Gently breathe in')?'inhale':message.startsWith('Slowly breathe out')?'exhale':message.startsWith('Pause')?'hold':message.startsWith('Rest')?'rest':message.startsWith('Breathe naturally')?'natural':message.startsWith('Well done')?'complete':message.startsWith('Let your shoulders')?'preview':null;if(!key)return;cancelVoice();const a=guideAudio[key];voiceRef=a;a.play().catch(e=>console.warn('Recorded guide unavailable',e));}
+const guideMenu=$('guideVoice');guideMenu.replaceChildren(new Option('Heart · STILL guide','heart'));guideMenu.disabled=true;
+$('voiceNote').textContent='Prerecorded natural voice.';
 $('previewVoice').onclick=()=>{if(!sound)toggleSound();speak('Let your shoulders soften. Breathe in gently. And slowly, breathe out.');};
-refreshVoiceMenu();
-if('speechSynthesis' in window)window.speechSynthesis.addEventListener('voiceschanged',refreshVoiceMenu);
 function startAmbient(){
   unlockAudio();
   if(!audio||ambient)return;
@@ -536,7 +498,7 @@ function stopAmbient(){
 function toggleSound(){
   sound=!sound;
   $('sound').textContent='Audio: '+(sound?'on':'off');
-  if(sound){unlockAudio();if(running){startAmbient();phaseKey='';}else speak('Audio guidance is on.');}
+  if(sound){unlockAudio();if(running){startAmbient();phaseKey='';}}
   else{stopAmbient();cancelVoice();}
 }
 function guidePhase(label,seconds,index){
@@ -563,7 +525,7 @@ function guidePhase(label,seconds,index){
 }
 // Activate audio on a real user gesture, including the VR entry button.
 document.addEventListener('pointerdown',()=>{if(sound)unlockAudio();},{capture:true});
-if('speechSynthesis' in window)window.speechSynthesis.getVoices();
+
 
 function updateArrowBreathing(label, progress) {
   const inhaleLike = label.startsWith('Inhale');
